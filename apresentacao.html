@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Ambiente de desenvolvimento JavaScript</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root{
+    --dark-bg:#171c28;
+    --dark-bg2:#11151e;
+    --dark-fg:#f2f1ec;
+    --light-bg:#f5f3ee;
+    --light-fg:#1c2230;
+    --accent:#7c9eff;
+    --accent2:#ffd866;
+    --line:#d8d5cc;
+    --line-dark:#30384a;
+    --mono-bg:rgba(124,158,255,0.12);
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;height:100%;
+    font-family:'Helvetica Neue',Arial,-apple-system,BlinkMacSystemFont,sans-serif;
+    overflow:hidden;background:#000;
+  }
+  .deck{ position:relative;width:100vw;height:100vh; }
+  .slide{
+    position:absolute;inset:0;
+    display:flex;flex-direction:column;justify-content:center;
+    padding:6vh 8vw;
+    opacity:0;
+    transform:translateX(60px) scale(0.98);
+    transition:opacity .6s cubic-bezier(.22,.68,0,1.01), transform .6s cubic-bezier(.22,.68,0,1.01);
+    pointer-events:none;
+    overflow:hidden;
+  }
+  .slide.dark{background:linear-gradient(160deg,var(--dark-bg),var(--dark-bg2));color:var(--dark-fg);}
+  .slide.light{background:var(--light-bg);color:var(--light-fg);}
+  .slide.active{ opacity:1;transform:translateX(0) scale(1); pointer-events:auto; z-index:2; }
+  .slide.prev{ opacity:0;transform:translateX(-60px) scale(0.98); z-index:1; }
+
+  .content{position:relative;z-index:2;flex:none;}
+
+  /* ---------- continuous background decoration ---------- */
+  .blob{position:absolute;border-radius:50%;filter:blur(70px);pointer-events:none;z-index:0;}
+  .blob1{width:460px;height:460px;background:radial-gradient(circle,rgba(124,158,255,.4),transparent 70%);top:-140px;right:-120px;animation:floatA 20s ease-in-out infinite alternate;}
+  .blob2{width:360px;height:360px;background:radial-gradient(circle,rgba(255,216,102,.18),transparent 70%);bottom:-120px;left:-80px;animation:floatB 24s ease-in-out infinite alternate;}
+  @keyframes floatA{0%{transform:translate(0,0) scale(1);}100%{transform:translate(-50px,50px) scale(1.08);}}
+  @keyframes floatB{0%{transform:translate(0,0) scale(1);}100%{transform:translate(40px,-35px) scale(1.05);}}
+
+  .slide.light .dotgrid{
+    position:absolute;inset:0;z-index:0;pointer-events:none;
+    background-image:radial-gradient(circle,#cfccc1 1.3px,transparent 1.3px);
+    background-size:30px 30px;opacity:.55;
+    animation:driftGrid 50s linear infinite;
+  }
+  @keyframes driftGrid{0%{background-position:0 0;}100%{background-position:300px 300px;}}
+
+  .watermark{
+    position:absolute;z-index:0;pointer-events:none;user-select:none;
+    font-family:'SF Mono',Consolas,Monaco,monospace;font-weight:800;line-height:.8;
+    color:rgba(28,34,48,.045);
+  }
+  .slide.dark .watermark{color:rgba(242,241,236,.04);}
+
+  /* node/js hex mark */
+  .hexmark{position:absolute;z-index:1;pointer-events:none;animation:markFloat 7s ease-in-out infinite;}
+  @keyframes markFloat{0%,100%{transform:translateY(0) rotate(0deg);}50%{transform:translateY(-14px) rotate(3deg);}}
+  .hexmark svg{display:block;filter:drop-shadow(0 0 24px rgba(124,158,255,.35));}
+
+  /* ---------- typography ---------- */
+  .eyebrow{
+    font-size:0.95rem;letter-spacing:.14em;text-transform:uppercase;
+    opacity:.55;margin-bottom:1.2rem;font-weight:600;
+    transform:translateY(14px);opacity:0;transition:all .6s ease;
+    display:flex;align-items:center;gap:.6rem;
+  }
+  .eyebrow .num{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:1.9rem;height:1.9rem;border-radius:50%;
+    background:var(--accent);color:#0c1322;font-weight:800;font-size:.8rem;letter-spacing:0;
+  }
+  h1{
+    font-size:clamp(2.1rem,4.4vw,3.6rem);
+    font-weight:800;line-height:1.08;margin:0 0 1rem 0;letter-spacing:-0.01em;
+    transform:translateY(22px);opacity:0;transition:all .65s cubic-bezier(.22,.68,0,1.01);
+  }
+  .subtitle{
+    font-size:clamp(1rem,1.5vw,1.3rem);opacity:.78;margin:0 0 .6rem 0;max-width:46ch;
+    transform:translateY(18px);opacity:0;transition:all .6s ease .08s;
+  }
+  .authors{
+    font-size:1rem;opacity:.6;margin-top:2.4rem;
+    transform:translateY(18px);opacity:0;transition:all .6s ease .18s;
+  }
+  .slide.active .eyebrow{opacity:.55;transform:translateY(0);}
+  .slide.active h1{opacity:1;transform:translateY(0);}
+  .slide.active .subtitle{opacity:.78;transform:translateY(0);}
+  .slide.active .authors{opacity:.6;transform:translateY(0);}
+
+  /* ---------- layout rows (table + side panel) ---------- */
+  .row-layout{display:flex;gap:3.2rem;align-items:flex-start;margin-top:1.4rem;width:100%;}
+  .row-layout .col-main{flex:1 1 auto;min-width:0;}
+
+  table{ border-collapse:collapse;width:100%;max-width:1000px; }
+  th{
+    text-align:left;font-size:.9rem;text-transform:uppercase;letter-spacing:.04em;
+    font-weight:700;padding:0 0 .8rem 0;opacity:.65;border-bottom:1px solid var(--line);
+  }
+  .slide.dark th{border-bottom-color:var(--line-dark);}
+  td{
+    padding:.9rem 1.2rem .9rem 0;border-bottom:1px solid var(--line);
+    font-size:clamp(.9rem,1.2vw,1.08rem);vertical-align:middle;
+  }
+  .slide.dark td{border-bottom-color:var(--line-dark);}
+  td:first-child{font-weight:600;}
+  .cell-icon{display:flex;align-items:center;gap:.65rem;}
+  .cell-icon svg{flex:none;width:19px;height:19px;stroke:var(--accent);opacity:.9;}
+  tr{ opacity:0;transform:translateY(16px); transition:opacity .5s ease, transform .5s ease; }
+  .slide.active tr{opacity:1;transform:translateY(0);}
+  tr:nth-child(1){transition-delay:.05s;}
+  tr:nth-child(2){transition-delay:.13s;}
+  tr:nth-child(3){transition-delay:.21s;}
+  tr:nth-child(4){transition-delay:.29s;}
+  tr:nth-child(5){transition-delay:.37s;}
+  tr:nth-child(6){transition-delay:.45s;}
+
+  /* side panel card */
+  .side-panel{
+    flex:0 0 260px;border-radius:16px;padding:1.6rem 1.5rem;
+    background:linear-gradient(165deg,rgba(124,158,255,.14),rgba(124,158,255,.04));
+    border:1px solid rgba(124,158,255,.25);
+    opacity:0;transform:translateX(24px);
+    transition:opacity .6s ease .4s, transform .6s ease .4s;
+  }
+  .slide.active .side-panel{opacity:1;transform:translateX(0);}
+  .side-panel .big-num{font-size:3rem;font-weight:800;color:var(--accent);line-height:1;margin-bottom:.4rem;}
+  .side-panel .panel-label{font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;opacity:.6;font-weight:700;margin-bottom:.9rem;}
+  .side-panel p{font-size:.92rem;line-height:1.55;opacity:.85;margin:0;}
+
+  /* terminal / code snippet */
+  .term{
+    margin-top:1.5rem;border-radius:12px;overflow:hidden;background:#0d1117;
+    border:1px solid #262c39;max-width:620px;
+    box-shadow:0 18px 40px -16px rgba(0,0,0,.35);
+    opacity:0;transform:translateY(16px);
+    transition:opacity .55s ease .5s, transform .55s ease .5s;
+  }
+  .slide.active .term{opacity:1;transform:translateY(0);}
+  .term-bar{display:flex;gap:6px;padding:.6rem .8rem;background:#161b22;}
+  .term-bar span{width:10px;height:10px;border-radius:50%;}
+  .term-bar span:nth-child(1){background:#ff5f56;}
+  .term-bar span:nth-child(2){background:#ffbd2e;}
+  .term-bar span:nth-child(3){background:#27c93f;}
+  .term-body{padding:1rem 1.1rem;font-family:'SF Mono',Consolas,Monaco,monospace;font-size:.85rem;line-height:1.7;color:#d7dce2;}
+  .term-body .muted{color:#7d8591;}
+  .term-body .ok{color:#5ee6a0;}
+  .term-body .err{color:#ff6b6b;}
+  .term-body .prompt{color:#7c9eff;}
+
+  .code-compare{display:flex;gap:1rem;margin-top:1.4rem;max-width:680px;flex-wrap:wrap;
+    opacity:0;transform:translateY(16px);transition:opacity .55s ease .55s, transform .55s ease .55s;}
+  .slide.active .code-compare{opacity:1;transform:translateY(0);}
+  .code-box{flex:1 1 280px;border-radius:10px;overflow:hidden;background:#0d1117;border:1px solid #262c39;}
+  .code-box .cb-label{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;font-weight:700;padding:.5rem .8rem;}
+  .code-box.before .cb-label{background:rgba(255,107,107,.15);color:#ff8d8d;}
+  .code-box.after .cb-label{background:rgba(94,230,160,.15);color:#7fe8b2;}
+  .code-box pre{margin:0;padding:.8rem;font-family:'SF Mono',Consolas,Monaco,monospace;font-size:.78rem;line-height:1.6;color:#d7dce2;white-space:pre-wrap;}
+
+  .note{
+    margin-top:1.4rem;font-size:clamp(.9rem,1.15vw,1.05rem);line-height:1.6;
+    max-width:70ch;opacity:0;transform:translateY(16px);
+    transition:opacity .55s ease .5s, transform .55s ease .5s;
+  }
+  .slide.active .note{opacity:1;transform:translateY(0);}
+  .note + .note{transition-delay:.62s;}
+  code,.mono{
+    font-family:'SF Mono',Consolas,Monaco,monospace;background:var(--mono-bg);
+    padding:.12em .4em;border-radius:5px;font-weight:600;font-size:.92em;
+  }
+
+  /* steps + flow line */
+  .steps-wrap{position:relative;max-width:62ch;margin-top:1.3rem;}
+  .steps-wrap .flowline{
+    position:absolute;left:14px;top:18px;bottom:18px;width:2px;
+    background:linear-gradient(var(--accent),transparent);
+    transform-origin:top;transform:scaleY(0);
+    transition:transform 1s cubic-bezier(.22,.68,0,1.01) .2s;
+  }
+  .slide.active .steps-wrap .flowline{transform:scaleY(1);}
+  ol.steps{list-style:none;padding:0;margin:0;counter-reset:step;position:relative;}
+  ol.steps li{
+    counter-increment:step;position:relative;padding:.55rem 0 .55rem 3rem;
+    font-size:clamp(.98rem,1.25vw,1.15rem);line-height:1.5;
+    opacity:0;transform:translateX(-14px);
+    transition:opacity .5s ease, transform .5s ease;
+  }
+  .slide.active ol.steps li{opacity:1;transform:translateX(0);}
+  ol.steps li:nth-child(1){transition-delay:.05s;}
+  ol.steps li:nth-child(2){transition-delay:.15s;}
+  ol.steps li:nth-child(3){transition-delay:.25s;}
+  ol.steps li:nth-child(4){transition-delay:.35s;}
+  ol.steps li:nth-child(5){transition-delay:.45s;}
+  ol.steps li::before{
+    content:counter(step);
+    position:absolute;left:0;top:.42rem;
+    width:1.8rem;height:1.8rem;border-radius:50%;
+    background:var(--accent);color:#0c1322;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:.9rem;z-index:1;
+  }
+
+  .limitation{
+    margin-top:1.8rem;padding:1rem 1.3rem;border-left:3px solid var(--accent);
+    background:rgba(124,158,255,.08);border-radius:0 8px 8px 0;
+    max-width:70ch;font-size:clamp(.88rem,1.1vw,1.02rem);line-height:1.55;
+    opacity:0;transform:translateY(14px);
+    transition:opacity .5s ease .55s, transform .5s ease .55s;
+    display:flex;gap:.7rem;align-items:flex-start;
+  }
+  .limitation svg{flex:none;width:18px;height:18px;stroke:var(--accent);margin-top:.15rem;}
+  .slide.active .limitation{opacity:1;transform:translateY(0);}
+
+  .closing-line{
+    font-size:clamp(1.05rem,1.7vw,1.4rem);opacity:.85;max-width:58ch;line-height:1.55;
+    margin:1.6rem 0 0 0;
+    opacity:0;transform:translateY(16px);transition:opacity .6s ease .15s,transform .6s ease .15s;
+  }
+  .slide.active .closing-line{opacity:.85;transform:translateY(0);}
+  .questions{
+    margin-top:3rem;font-size:clamp(1.8rem,3.2vw,2.6rem);font-weight:800;
+    opacity:0;transform:translateY(16px);transition:opacity .6s ease .35s,transform .6s ease .35s;
+  }
+  .slide.active .questions{opacity:1;transform:translateY(0);}
+
+  /* ---------- progress + nav ---------- */
+  .progress-bar{ position:fixed;top:0;left:0;height:3px;background:var(--accent); transition:width .5s cubic-bezier(.22,.68,0,1.01); z-index:10; }
+  .counter{ position:fixed;bottom:22px;right:28px;font-size:.85rem;letter-spacing:.05em; opacity:.5;z-index:10;font-variant-numeric:tabular-nums; color:#fff;mix-blend-mode:difference; }
+  .nav-dots{ position:fixed;bottom:22px;left:28px;display:flex;gap:7px;z-index:10; }
+  .dot{ width:7px;height:7px;border-radius:50%;background:#fff;opacity:.3; mix-blend-mode:difference;cursor:pointer;transition:opacity .3s, transform .3s; }
+  .dot.active{opacity:1;transform:scale(1.3);}
+  .arrow-btn{
+    position:fixed;top:50%;transform:translateY(-50%);
+    width:44px;height:44px;border-radius:50%;border:none;
+    background:rgba(128,128,128,.18);color:#fff;mix-blend-mode:difference;
+    font-size:1.3rem;cursor:pointer;z-index:10;
+    display:flex;align-items:center;justify-content:center;
+    transition:background .2s, transform .15s; opacity:0;
+  }
+  .deck:hover .arrow-btn{opacity:.85;}
+  .arrow-btn:hover{background:rgba(128,128,128,.32);}
+  .arrow-btn:active{transform:translateY(-50%) scale(.92);}
+  .arrow-btn.left{left:18px;}
+  .arrow-btn.right{right:18px;}
+
+  @keyframes blink{0%,49%{opacity:1;}50%,100%{opacity:0;}}
+  .caret{display:inline-block;width:7px;height:1em;background:#d7dce2;vertical-align:text-bottom;animation:blink 1s steps(1) infinite;margin-left:2px;}
+
+  /* ---------- speaker note ---------- */
+  .speaker-note{
+    position:relative;z-index:3;flex:none;align-self:flex-start;
+    margin-top:1.2rem;padding:.7rem 0 0 1.1rem;max-width:680px;
+    border-left:3px solid var(--accent);
+    opacity:0;transform:translateY(14px);
+    transition:opacity .55s ease .65s, transform .55s ease .65s;
+  }
+  .slide.active .speaker-note{opacity:1;transform:translateY(0);}
+  .speaker-note p{margin:0;font-size:.88rem;line-height:1.48;font-style:italic;opacity:.8;}
+
+  @media (max-width:900px){
+    .row-layout{flex-direction:column;}
+    .side-panel{flex-basis:auto;width:100%;}
+  }
+  @media (max-width:700px){
+    .arrow-btn{display:none;}
+    .slide{padding:8vh 7vw;}
+    td{font-size:.82rem;padding:.65rem .5rem .65rem 0;}
+    th{font-size:.7rem;}
+    .watermark{display:none;}
+    .speaker-note{padding:.6rem 0 0 .85rem;margin-top:.9rem;max-width:100%;}
+    .speaker-note p{font-size:.78rem;}
+  }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <!-- Slide 1: Capa -->
+  <section class="slide dark" data-index="0">
+    <div class="blob blob1"></div><div class="blob blob2"></div>
+    <div class="hexmark" style="top:8%;right:7%;width:170px;">
+      <svg viewBox="0 0 100 115" width="170" height="195" fill="none">
+        <path d="M50 2 L95 27 V85 L50 110 L5 85 V27 Z" stroke="#7c9eff" stroke-width="2" opacity="0.55"/>
+        <path d="M50 2 L95 27 V85 L50 110 L5 85 V27 Z" stroke="#ffd866" stroke-width="1" opacity="0.25" transform="scale(0.72) translate(19 16)"/>
+        <text x="50" y="64" text-anchor="middle" font-family="SF Mono, Consolas, monospace" font-size="22" font-weight="800" fill="#f2f1ec" opacity="0.85">JS</text>
+      </svg>
+    </div>
+    <div class="content">
+      <div class="eyebrow">Apresentação técnica</div>
+      <h1>Preparação de um ambiente de<br>desenvolvimento JavaScript</h1>
+      <p class="subtitle">Dependências, padronização, análise estática e proteção de commits</p>
+      <p class="authors">Alexandre Lopes · Leonardo Uchôa · Lívia Letícia</p>
+    </div>
+  </section>
+
+  <!-- Slide 2: Requisitos e soluções -->
+  <section class="slide light" data-index="1">
+    <div class="dotgrid"></div>
+    <div class="watermark" style="font-size:13rem;top:-50px;right:-20px;">{ }</div>
+    <div class="content">
+      <div class="eyebrow"><span class="num">01</span>Panorama geral</div>
+      <h1>Requisitos e soluções</h1>
+      <div class="row-layout">
+        <div class="col-main">
+          <table>
+            <thead><tr><th>Requisito</th><th>Solução</th><th>Alternativas</th></tr></thead>
+            <tbody>
+              <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>Gerenciador de dependências</div></td><td><span class="mono">npm</span></td><td>pnpm, Yarn</td></tr>
+              <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 2 4 4-14 14H4v-4Z"/><path d="m17.5 7.5-11 11"/></svg>Formatador</div></td><td><span class="mono">Prettier</span></td><td>Biome, dprint</td></tr>
+              <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M10 18h4"/></svg>Organizador de imports</div></td><td><span class="mono">Simple Import Sort</span></td><td>eslint-plugin-import, Biome</td></tr>
+              <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Linter</div></td><td><span class="mono">ESLint</span></td><td>Biome, Oxlint</td></tr>
+              <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>Proteção de commits</div></td><td><span class="mono">Husky + lint-staged</span></td><td>Lefthook, pre-commit, hooks nativos</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <aside class="side-panel">
+          <div class="big-num">5</div>
+          <div class="panel-label">Peças do quebra-cabeça</div>
+          <p>Cada requisito tem uma ferramenta dedicada — juntas formam o ambiente completo de desenvolvimento.</p>
+        </aside>
+      </div>
+    </div>
+    <div class="speaker-note"><p>O trabalho pedia gerenciador de dependências, formatador, organizador de imports, linter e proteção de commits. Para cada item há várias opções; a tabela mostra a que escolhemos e as alternativas.</p></div>
+  </section>
+
+  <!-- Slide 3: Base Node.js e npm -->
+  <section class="slide light" data-index="2">
+    <div class="dotgrid"></div>
+    <div class="watermark" style="font-size:11rem;bottom:-60px;right:-10px;">&lt;/&gt;</div>
+    <div class="content">
+      <div class="eyebrow"><span class="num">02</span>Fundamentos</div>
+      <h1>Base: Node.js e npm</h1>
+      <div class="row-layout">
+        <div class="col-main">
+          <table>
+            <thead><tr><th>Escolha</th><th>Motivo técnico</th></tr></thead>
+            <tbody>
+              <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 2 17 12 22 22 17 22 7 12 2"/></svg><span class="mono">Node.js</span></div></td><td>Runtime consolidado, com acesso ao ecossistema npm</td></tr>
+              <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg><span class="mono">npm</span></div></td><td>Integrado ao Node, sem instalação extra</td></tr>
+              <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>ES Modules</div></td><td>Sintaxe padrão <span class="mono">import / export</span></td></tr>
+              <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span class="mono">package-lock.json</span></div></td><td>Registra as versões exatas da árvore de dependências</td></tr>
+            </tbody>
+          </table>
+          <p class="note"><span class="mono">npm ci</span> instala exatamente o que está no lockfile. O Lodash serve de exemplo de dependência.</p>
+        </div>
+        <aside class="term" style="margin-top:0;flex:0 0 300px;">
+          <div class="term-bar"><span></span><span></span><span></span></div>
+          <div class="term-body">
+            <div><span class="prompt">$</span> npm ci</div>
+            <div class="muted">using package-lock.json</div>
+            <div class="muted">resolving 1 dependency…</div>
+            <div class="ok">✓ lodash@4.17.21 installed</div>
+            <div class="ok">✓ exact versions reproduced</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <div class="speaker-note"><p>O Node.js permite executar JavaScript fora do navegador, e o npm já vem integrado a ele. Existem o pnpm, que economiza espaço, e o Yarn, mas o npm atende bem um projeto pequeno. O package-lock.json registra as versões, e com npm ci todos instalam exatamente as mesmas.</p></div>
+  </section>
+
+  <!-- Slide 4: Qualidade de código -->
+  <section class="slide light" data-index="3">
+    <div class="dotgrid"></div>
+    <div class="content">
+      <div class="eyebrow"><span class="num">03</span>Qualidade de código</div>
+      <h1>Qualidade de código</h1>
+      <table>
+        <thead><tr><th>Ferramenta</th><th>O que faz</th><th>Exemplo no projeto</th></tr></thead>
+        <tbody>
+          <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 2 4 4-14 14H4v-4Z"/></svg><span class="mono">Prettier</span></div></td><td>Padroniza o estilo</td><td>Aspas, espaços e ponto e vírgula</td></tr>
+          <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="mono">ESLint</span></div></td><td>Analisa sem executar</td><td><span class="mono">no-undef</span>, <span class="mono">no-unused-vars</span>, <span class="mono">eqeqeq</span>, <span class="mono">no-var</span></td></tr>
+          <tr><td><div class="cell-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M10 18h4"/></svg>Simple Import Sort</div></td><td>Ordena imports e exports</td><td>Nativo, externo e depois local</td></tr>
+        </tbody>
+      </table>
+      <div class="code-compare">
+        <div class="code-box before">
+          <div class="cb-label">Antes</div>
+          <pre>const nome='Lívia'
+if(nome == 'Lívia'){
+  console.log( nome )
+}</pre>
+        </div>
+        <div class="code-box after">
+          <div class="cb-label">Depois (Prettier + ESLint)</div>
+          <pre>const nome = "Lívia";
+if (nome === "Lívia") {
+  console.log(nome);
+}</pre>
+        </div>
+      </div>
+      <p class="note"><span class="mono">eslint-config-prettier</span> desliga as regras do ESLint que conflitam com o Prettier. Ferramentas separadas deixam cada responsabilidade clara; o custo é mais configuração.</p>
+    </div>
+    <div class="speaker-note"><p>O Prettier cuida da aparência do código. O ESLint procura problemas sem executar o programa, como uma variável que não existe. O Simple Import Sort mantém os imports sempre na mesma ordem. O Biome faria tudo isso sozinho, mas preferimos ferramentas separadas para mostrar o papel de cada uma.</p></div>
+  </section>
+
+  <!-- Slide 5: Proteção de commits -->
+  <section class="slide light" data-index="4">
+    <div class="dotgrid"></div>
+    <div class="watermark" style="font-size:12rem;top:-45px;right:-15px;">git</div>
+    <div class="content">
+      <div class="eyebrow"><span class="num">04</span>Fluxo de commits</div>
+      <h1>Proteção de commits</h1>
+      <div class="steps-wrap">
+        <div class="flowline"></div>
+        <ol class="steps">
+          <li><span class="mono">git commit</span> dispara o hook <span class="mono">pre-commit</span></li>
+          <li><span class="mono">Husky</span> versiona e ativa o hook no projeto</li>
+          <li><span class="mono">lint-staged</span> roda ESLint e Prettier só nos arquivos preparados</li>
+          <li><span class="mono">npm test</span> executa os testes com <span class="mono">node:test</span></li>
+          <li>Se algo falhar, o commit é bloqueado</li>
+        </ol>
+      </div>
+      <div class="limitation">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <div>Limitação: <span class="mono">git commit --no-verify</span> pula o hook. A integração contínua cobre essa lacuna.</div>
+      </div>
+    </div>
+    <div class="speaker-note"><p>Um commit é o registro de uma versão do código. Antes de cada um, o Husky dispara as verificações: o lint-staged analisa os arquivos preparados e o npm test roda os testes. Se algo falhar, o commit é bloqueado — e como dá para pular isso com --no-verify, o ideal é verificar também no servidor.</p></div>
+  </section>
+
+  <!-- Slide 6: Demonstração ao vivo -->
+  <section class="slide light" data-index="5">
+    <div class="dotgrid"></div>
+    <div class="content">
+      <div class="eyebrow"><span class="num">05</span>Demonstração</div>
+      <h1>Demonstração ao vivo</h1>
+      <div class="row-layout">
+        <div class="col-main">
+          <table>
+            <thead><tr><th>Erro provocado</th><th>Quem pega</th><th>Resultado esperado</th></tr></thead>
+            <tbody>
+              <tr><td>Código mal formatado</td><td>Prettier</td><td>Corrigido automaticamente</td></tr>
+              <tr><td>Variável não definida</td><td>ESLint</td><td>Commit bloqueado</td></tr>
+              <tr><td>Dobro multiplicando por 3</td><td>Teste</td><td>Commit bloqueado</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <aside class="term" style="margin-top:0;flex:0 0 340px;">
+          <div class="term-bar"><span></span><span></span><span></span></div>
+          <div class="term-body" id="demoTerm"></div>
+        </aside>
+      </div>
+    </div>
+    <div class="speaker-note"><p>Vamos provocar três erros: um código mal formatado, corrigido automaticamente; uma variável não definida, barrada pelo ESLint; e uma conta errada, que só o teste percebe.</p></div>
+  </section>
+
+  <!-- Slide 7: Conclusão -->
+  <section class="slide dark" data-index="6">
+    <div class="blob blob1"></div><div class="blob blob2"></div>
+    <div class="hexmark" style="bottom:10%;right:8%;width:150px;">
+      <svg viewBox="0 0 100 115" width="150" height="172" fill="none">
+        <path d="M50 2 L95 27 V85 L50 110 L5 85 V27 Z" stroke="#ffd866" stroke-width="2" opacity="0.5"/>
+        <path d="M50 2 L95 27 V85 L50 110 L5 85 V27 Z" stroke="#7c9eff" stroke-width="1" opacity="0.3" transform="scale(0.72) translate(19 16)"/>
+        <text x="50" y="64" text-anchor="middle" font-family="SF Mono, Consolas, monospace" font-size="18" font-weight="800" fill="#f2f1ec" opacity="0.85">⬡</text>
+      </svg>
+    </div>
+    <div class="content">
+      <div class="eyebrow">Encerramento</div>
+      <h1>Conclusão</h1>
+      <p class="closing-line">O ambiente padroniza o código, detecta erros cedo e permite reproduzir a instalação.</p>
+      <div class="questions">Perguntas?</div>
+    </div>
+  </section>
+
+</div>
+
+<div class="progress-bar" id="progress"></div>
+<div class="counter" id="counter">01 / 07</div>
+<div class="nav-dots" id="dots"></div>
+<button class="arrow-btn left" id="prevBtn" aria-label="Anterior">‹</button>
+<button class="arrow-btn right" id="nextBtn" aria-label="Próximo">›</button>
+
+<script>
+(function(){
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  let current = 0;
+
+  const progress = document.getElementById('progress');
+  const counter = document.getElementById('counter');
+  const dotsWrap = document.getElementById('dots');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+
+  slides.forEach((_, i) => {
+    const d = document.createElement('div');
+    d.className = 'dot';
+    d.addEventListener('click', () => goTo(i));
+    dotsWrap.appendChild(d);
+  });
+  const dots = Array.from(dotsWrap.children);
+
+  // ---- demo terminal sequence (slide index 5) ----
+  const demoSteps = [
+    {cmd:'git commit -m "ajustes"', lines:[
+      {text:'Prettier: formatando arquivos…', cls:'muted'},
+      {text:'✓ código reformatado automaticamente', cls:'ok'}
+    ]},
+    {cmd:'git commit -m "nova feature"', lines:[
+      {text:'ESLint: analisando…', cls:'muted'},
+      {text:'✗ "total" is not defined (no-undef)', cls:'err'},
+      {text:'✗ commit bloqueado', cls:'err'}
+    ]},
+    {cmd:'git commit -m "corrige dobro"', lines:[
+      {text:'npm test: executando…', cls:'muted'},
+      {text:'✗ esperado 6, recebido 9 (dobro × 3)', cls:'err'},
+      {text:'✗ commit bloqueado', cls:'err'}
+    ]}
+  ];
+  let demoTimers = [];
+  function clearDemo(){
+    demoTimers.forEach(t => clearTimeout(t));
+    demoTimers = [];
+    const el = document.getElementById('demoTerm');
+    if(el) el.innerHTML = '';
+  }
+  function runDemo(){
+    clearDemo();
+    const el = document.getElementById('demoTerm');
+    if(!el) return;
+    let delay = 150;
+    demoSteps.forEach((step) => {
+      demoTimers.push(setTimeout(() => {
+        const cmdDiv = document.createElement('div');
+        cmdDiv.innerHTML = '<span class="prompt">$</span> ' + step.cmd;
+        el.appendChild(cmdDiv);
+      }, delay));
+      delay += 500;
+      step.lines.forEach((ln) => {
+        demoTimers.push(setTimeout(() => {
+          const d = document.createElement('div');
+          d.className = ln.cls;
+          d.textContent = ln.text;
+          el.appendChild(d);
+        }, delay));
+        delay += 450;
+      });
+      delay += 350;
+      demoTimers.push(setTimeout(() => {
+        const sep = document.createElement('div');
+        sep.innerHTML = '&nbsp;';
+        el.appendChild(sep);
+      }, delay));
+      delay += 150;
+    });
+  }
+
+  function render(prevIndex){
+    slides.forEach((s, i) => {
+      s.classList.remove('active','prev');
+      if(i === current){ s.classList.add('active'); }
+      else if (i === prevIndex){ s.classList.add('prev'); }
+    });
+    dots.forEach((d,i) => d.classList.toggle('active', i === current));
+    progress.style.width = ((current+1)/total*100) + '%';
+    counter.textContent = String(current+1).padStart(2,'0') + ' / ' + String(total).padStart(2,'0');
+    prevBtn.style.visibility = current === 0 ? 'hidden' : 'visible';
+    nextBtn.style.visibility = current === total-1 ? 'hidden' : 'visible';
+
+    if(current === 5){ runDemo(); } else { clearDemo(); }
+  }
+
+  function goTo(i){
+    if(i < 0 || i >= total || i === current) return;
+    const prevIndex = current;
+    current = i;
+    render(prevIndex);
+  }
+
+  prevBtn.addEventListener('click', () => goTo(current-1));
+  nextBtn.addEventListener('click', () => goTo(current+1));
+
+  document.addEventListener('keydown', (e) => {
+    if(['ArrowRight','ArrowDown','PageDown',' '].includes(e.key)){ e.preventDefault(); goTo(current+1); }
+    if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){ e.preventDefault(); goTo(current-1); }
+    if(e.key === 'Home') goTo(0);
+    if(e.key === 'End') goTo(total-1);
+  });
+
+  let touchStartX = null;
+  document.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; }, {passive:true});
+  document.addEventListener('touchend', (e) => {
+    if(touchStartX === null) return;
+    const dx = e.changedTouches[0].screenX - touchStartX;
+    if(Math.abs(dx) > 50){ dx < 0 ? goTo(current+1) : goTo(current-1); }
+    touchStartX = null;
+  }, {passive:true});
+
+  document.getElementById('deck').addEventListener('click', (e) => {
+    if(e.target.closest('.arrow-btn') || e.target.closest('.dot')) return;
+    const w = window.innerWidth;
+    if(e.clientX > w*0.75) goTo(current+1);
+    else if(e.clientX < w*0.25) goTo(current-1);
+  });
+
+  render(-1);
+})();
+</script>
+</body>
+</html>
